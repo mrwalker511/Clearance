@@ -1,0 +1,14 @@
+# Made-up companies. Includes subsidiaries that have no NDA of their own.
+counterparties:
+  - {id: C1, legal_name: Acme Corporation}
+  - {id: C2, legal_name: Acme Robotics LLC, parent_id: C1, relationship_status: Confirmed}
+  - {id: C3, legal_name: Globex Inc.}
+  - {id: C4, legal_name: Initech Holdings}
+  - {id: C5, legal_name: Hooli Holdings}
+  - {id: C6, legal_name: Hooli Labs, parent_id: C5, relationship_status: Confirmed}
+  - {id: C7, legal_name: Vandelay Imports}
+  - {id: C8, legal_name: Vandelay Export Co, parent_id: C7, relationship_status: Unknown}
+  - {id: C9, legal_name: Soylent Robotics} # a subsidiary whose parent is not known
+aliases:
+  - {counterparty_id: C1, alias: ACME Corp, alias_type: Spelling}
+  - {counterparty_id: C3, alias: Globex Systems, alias_type: Former name}

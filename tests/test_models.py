@@ -18,6 +18,7 @@ from clearance.models import (
     SharingStatus,
     SignedStatus,
     StatusResult,
+    load_counterparties,
     load_event,
     load_nda,
     normalize_name,
@@ -57,6 +58,38 @@ def test_bad_nda_file_is_rejected(tmp_path, old, new, message):
 def test_unquoted_yaml_no_is_understood(tmp_path):
     nda = load_edited(tmp_path, 'affiliate_coverage: "No"', "affiliate_coverage: No")
     assert nda.affiliate_coverage is AffiliateCoverage.NO
+
+
+def test_handwriting_needs_a_named_person_and_a_real_page(tmp_path):
+    old = 'effective_date: {page: 1, quote: "effective as of January 15, 2022"'
+    new = 'effective_date: {page: 1, quote: "Jan 15 2022"'
+    with pytest.raises(ValueError, match="quote not found"):
+        load_edited(tmp_path, old, new)
+    confirmed = new + ", handwriting_confirmed_by: Sample Attorney"
+    assert load_edited(tmp_path, old, confirmed).effective_date == date(2022, 1, 15)
+    with pytest.raises(ValueError, match="quote not found on page 9"):
+        load_edited(tmp_path, old, confirmed.replace("page: 1", "page: 9"))
+
+
+def test_engagement_end_date_from_the_nda_needs_a_quote(tmp_path):
+    engagement = (
+        "engagements:\n  - {id: G9, name: X, counterparty_id: C3, end_date: 2024-01-14, "
+        "end_date_source: NDA text%s}\nconfidence:\n"
+    )
+    evidence = ', end_date_evidence: {page: 2, quote: "%s"}'
+    with pytest.raises(ValueError, match="G9: end date has no evidence"):
+        load_edited(tmp_path, "confidence:\n", engagement % "")
+    with pytest.raises(ValueError, match="G9: quote not found"):
+        load_edited(tmp_path, "confidence:\n", engagement % evidence % "made up")
+    nda = load_edited(tmp_path, "confidence:\n", engagement % evidence % "twenty-four (24) months")
+    assert nda.engagements[0].end_date == date(2024, 1, 14)
+
+
+def test_parent_must_be_a_listed_company(tmp_path):
+    path = tmp_path / "counterparties.yaml"
+    path.write_text("counterparties: [{id: C2, legal_name: X, parent_id: C1}]\naliases: []\n")
+    with pytest.raises(ValueError, match="company C1 is not in the file"):
+        load_counterparties(path)
 
 
 def test_event_not_on_file_needs_no_document(tmp_path):

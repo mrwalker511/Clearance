@@ -8,8 +8,8 @@ from pathlib import Path
 
 import yaml
 
-from .enums import AffiliateCoverage, DayBasis, SignedStatus, SurvivalBasis
-from .schema import NDA, AgreementEvent, Evidence
+from .enums import AffiliateCoverage, DayBasis, EndDateSource, SignedStatus, SurvivalBasis
+from .schema import NDA, AgreementEvent, Alias, Counterparty, Evidence
 
 NDA_FIELDS = (
     "counterparty", "our_entity", "nda_type", "direction", "effective_date", "term_months",
@@ -39,6 +39,11 @@ def load_nda(path: Path) -> tuple[NDA, dict[int, str]]:
     _check_values(nda, NDA_FIELDS, pages)
     for signatory in nda.signatories:
         _check_quote(f"signatory {signatory.name}", signatory.evidence, pages)
+    for engagement in nda.engagements:
+        if engagement.end_date_evidence:
+            _check_quote(f"engagement {engagement.id}", engagement.end_date_evidence, pages)
+        elif engagement.end_date_source is EndDateSource.NDA_TEXT:
+            raise ValueError(f"engagement {engagement.id}: end date has no evidence")
     return nda, pages
 
 
@@ -50,6 +55,20 @@ def load_event(path: Path) -> tuple[AgreementEvent, dict[int, str]]:
         raise ValueError("source_url and sha256 are required when the document is on file")
     _check_values(event, EVENT_FIELDS, pages)
     return event, pages
+
+
+def load_counterparties(path: Path) -> tuple[list[Counterparty], list[Alias]]:
+    """Return every known company, including those with no NDA, and their aliases."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    counterparties = [Counterparty.model_validate(c) for c in data["counterparties"]]
+    aliases = [Alias.model_validate(a) for a in data["aliases"]]
+    ids = {c.id for c in counterparties}
+    for used in [c.parent_id for c in counterparties if c.parent_id] + [
+        a.counterparty_id for a in aliases
+    ]:
+        if used not in ids:
+            raise ValueError(f"company {used} is not in the file")
+    return counterparties, aliases
 
 
 def _split(path: Path) -> tuple[dict, dict[int, str]]:
@@ -78,6 +97,8 @@ def _check_values(
 
 def _check_quote(name: str, evidence: Evidence, pages: dict[int, str]) -> None:
     """The quote must match exactly. Only differences in whitespace are ignored."""
+    if evidence.handwriting_confirmed_by and evidence.page in pages:
+        return
     page_text = " ".join(pages.get(evidence.page, "").split())
     if " ".join(evidence.quote.split()) not in page_text:
         raise ValueError(f"{name}: quote not found on page {evidence.page}")

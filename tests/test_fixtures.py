@@ -5,7 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from clearance.models import EventType, NdaType, SurvivalBasis, load_event, load_nda
+from clearance.models import (
+    EventType,
+    NdaType,
+    SurvivalBasis,
+    load_counterparties,
+    load_event,
+    load_nda,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NDA_PATHS = sorted((FIXTURES / "ndas").glob("*.md"))
@@ -42,6 +49,19 @@ def test_ndas_and_events_link_both_ways():
     events = [load_event(p)[0] for p in EVENT_PATHS]
     from_ndas = {(n.nda_id, event_id) for n in ndas for event_id in n.events}
     assert from_ndas == {(e.nda_id, e.event_id) for e in events} == {("N2", "E1"), ("N5", "E2")}
+
+
+def test_companies_match_the_ndas():
+    companies, aliases = load_counterparties(FIXTURES / "counterparties.yaml")
+    names = {c.id: c.legal_name for c in companies}
+    ndas = [load_nda(p)[0] for p in NDA_PATHS]
+    assert all(names[n.counterparty_id] == n.counterparty for n in ndas)
+    known = {(a.counterparty_id, a.alias) for a in aliases}
+    assert known == {(n.counterparty_id, alias) for n in ndas for alias in n.aliases}
+    # C2 has a confirmed parent and C8 does not. Neither has an NDA of its own.
+    status = {c.id: c.relationship_status for c in companies}
+    assert (status["C2"], status["C8"]) == ("Confirmed", "Unknown")
+    assert not {"C2", "C8"} & {n.counterparty_id for n in ndas}
 
 
 def test_globex_matches_the_plan():
