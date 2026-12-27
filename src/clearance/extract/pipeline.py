@@ -81,6 +81,10 @@ def extract_nda(
 
     from_model, rejected = _checked_answers(ask(pages, our_names) if ask else {}, pages)
     problems += rejected
+    them = from_model.get("counterparty")
+    if them and any(same(them.value, ours) for ours in our_names):
+        del from_model["counterparty"]
+        problems.append(("counterparty", "The model's value was rejected: that is our own company"))
 
     companies = _companies_named(pages, counterparties, aliases)
     company = _match_company(from_model.get("counterparty"), companies, counterparties, aliases)

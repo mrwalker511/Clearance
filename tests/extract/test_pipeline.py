@@ -155,6 +155,13 @@ def test_an_unknown_company_is_an_error_not_a_guess(extract, name):
         extract({1: text}, {"counterparty": (name, 1, name)})
 
 
+def test_the_model_naming_us_as_the_counterparty_is_rejected(extract):
+    nda, _, tasks = extract({1: NDA_TEXT}, {"counterparty": ("Example Corp", 1, "Example Corp")})
+    assert nda.counterparty_id == "C3"  # Globex, from the pattern
+    assert nda.review_status is ReviewStatus.NEEDS_REVIEW
+    assert any(t.field_name == "counterparty" and "our own company" in t.reason for t in tasks)
+
+
 def test_naming_two_known_companies_lowers_confidence(extract):
     text = NDA_TEXT.replace("and Globex Inc.", "and Acme Robotics LLC, part of Acme Corporation.")
     nda = extract({1: text}, {"counterparty": ("Acme Robotics LLC", 1, "Acme Robotics LLC")}).nda
