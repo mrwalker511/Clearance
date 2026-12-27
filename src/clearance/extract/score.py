@@ -16,7 +16,12 @@ def same(a: object, b: object) -> bool:
 
 
 def score(
-    field: str, value: object, rule_values: list, llm_values: list, poor_ocr: bool
+    field: str,
+    value: object,
+    rule_values: list,
+    llm_values: list,
+    poor_ocr: bool,
+    unsure: str | None = None,  # from weak_words_in()
 ) -> tuple[float, list[str]]:
     """Score a value whose quote was already found. Also return the reasons it is not High."""
     reasons = []
@@ -38,6 +43,9 @@ def score(
     if poor_ocr:
         points -= config.POOR_OCR_PENALTY
         reasons.append("the page scanned badly")
+    if unsure:
+        points = min(points, config.WEAK_WORD_LIMIT)
+        reasons.append(unsure)
     return round(max(points, 0), 2), reasons
 
 
