@@ -5,6 +5,8 @@ uv run python -m clearance.extract TEXT_FOLDER REGISTRY --pdf-folder FOLDER \\
 
 REGISTRY holds counterparties.yaml. This adds:
 - ndas/<nda_id>-<name>.md for each new NDA. A PDF that already has a record is left alone.
+- events/<event_id>-<name>.md for each termination or non-renewal letter, if the company has
+  exactly one NDA. Any other letter is left for a person.
 - review_tasks.csv: what a person must check, and why. New tasks are added at the end.
 - not_loaded.csv: every file with no record, and why. Written again on each run.
 """
@@ -13,6 +15,7 @@ import argparse
 import csv
 import re
 import sys
+from collections.abc import Iterable
 from http.client import HTTPException
 from pathlib import Path
 from unicodedata import normalize
@@ -20,30 +23,37 @@ from urllib.parse import quote
 
 import yaml
 
-from clearance.models import ReviewTask, load_counterparties, load_event, load_nda
+from clearance.models import (
+    EventType,
+    ReviewTask,
+    load_counterparties,
+    load_event,
+    load_nda,
+    normalize_name,
+)
 
 from .classify import DocType, classify
+from .letters import read_letter
 from .llm import ask_model
-from .pipeline import extract_nda
+from .pipeline import companies_named, extract_nda
 from .text_file import TextFile, read_text_file
-from .writer import write_nda
+from .writer import write_event, write_nda
 
 EVENTS = (DocType.AMENDMENT, DocType.RENEWAL, DocType.TERMINATION, DocType.NON_RENEWAL)
 TASK_COLUMNS = ("id", "nda_id", "field_name", "reason")
 NOT_LOADED_COLUMNS = ("source_path", "sha256", "doc_type", "reason")
 
 
-def existing_records(registry: Path) -> tuple[set[str], int]:
-    """The hash of every PDF with a record, and the highest NDA number used."""
-    hashes, highest = set(), 0
-    for path in sorted((registry / "ndas").glob("*.md")):
-        nda = _load(load_nda, path)
-        hashes.add(nda.sha256)
-        if match := re.fullmatch(r"N(\d+)", nda.nda_id):
-            highest = max(highest, int(match[1]))
-    for path in sorted((registry / "events").glob("*.md")):
-        hashes.add(_load(load_event, path).sha256)
-    return hashes, highest
+LETTERS = {
+    DocType.TERMINATION: EventType.TERMINATION,
+    DocType.NON_RENEWAL: EventType.NON_RENEWAL,
+}
+
+
+def next_id(letter: str, used: Iterable[str]) -> str:
+    """The number after the highest one used: N0001, then N0002."""
+    numbers = [int(m[1]) for m in (re.fullmatch(rf"{letter}(\d+)", i) for i in used) if m]
+    return f"{letter}{max(numbers, default=0) + 1:04d}"
 
 
 def _load(load, path: Path):
@@ -69,6 +79,15 @@ def read_folder(folder: Path) -> tuple[list[TextFile], list[dict]]:
         except (ValueError, yaml.YAMLError) as error:
             bad.append({"source_path": str(path), "reason": str(error)})
     return sorted(files, key=lambda f: f.source_path), bad
+
+
+def _company_ids(file: TextFile, counterparties: list, aliases: list) -> set[str]:
+    """Every known company the document names."""
+    named = {
+        normalize_name(str(f.value)) for f in companies_named(file.pages, counterparties, aliases)
+    }
+    ids = {c.id for c in counterparties if c.normalized_name in named}
+    return ids | {a.counterparty_id for a in aliases if a.normalized_alias in named}
 
 
 def add_tasks(path: Path, tasks: list[ReviewTask]) -> None:
@@ -110,12 +129,30 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(f"{args.text_folder} is not a folder")
     try:
         counterparties, aliases = load_counterparties(args.registry / "counterparties.yaml")
-        done, number = existing_records(args.registry)
+        # Every NDA by id, with its file. Letters are linked to these.
+        ndas = {}
+        for path in sorted((args.registry / "ndas").glob("*.md")):
+            nda = _load(load_nda, path)
+            ndas[nda.nda_id] = (nda, path)
+        events = {
+            event.event_id: event
+            for event in (
+                _load(load_event, path) for path in sorted((args.registry / "events").glob("*.md"))
+            )
+        }
     except (OSError, ValueError) as error:
         parser.error(str(error))
 
+    done = {nda.sha256 for nda, _ in ndas.values()} | {event.sha256 for event in events.values()}
     files, not_loaded = read_folder(args.text_folder)
-    written = kept = 0
+    letters: list[tuple[TextFile, DocType]] = []
+    failed_ndas: list[TextFile] = []
+    written = linked = kept = 0
+
+    def leave_out(file: TextFile, doc_type: DocType, reason: object) -> None:
+        row = {"source_path": file.source_path, "sha256": file.sha256}
+        not_loaded.append(row | {"doc_type": doc_type.value, "reason": str(reason)})
+
     for file in files:
         if file.sha256 in done:
             kept += 1
@@ -123,7 +160,7 @@ def main(argv: list[str] | None = None) -> int:
         try:
             nda, _, tasks = extract_nda(
                 file.pages,
-                nda_id=f"N{number + 1:04d}",
+                nda_id=next_id("N", [*ndas, *(e.nda_id for e in events.values())]),
                 source_url=source_link(file.source_path, args.pdf_folder, args.base_url),
                 sha256=file.sha256,
                 our_names=args.our_name,
@@ -133,32 +170,83 @@ def main(argv: list[str] | None = None) -> int:
                 weak_words=file.weak_words,
                 ask=None if args.no_model else ask_model,
             )
-            write_nda(nda, file.pages, args.registry / "ndas")
+            path = write_nda(nda, file.pages, args.registry / "ndas")
         except (OSError, ValueError, RuntimeError, HTTPException) as error:
             if isinstance(error.__cause__, ConnectionRefusedError):  # every file would fail
                 print(f"STOPPED: {error}. Start it, then run this again", file=sys.stderr)
                 return 1
-            row = {"source_path": file.source_path, "sha256": file.sha256, "reason": str(error)}
-            not_loaded.append(row | {"doc_type": classify(file.pages)[0].value})
+            doc_type = classify(file.pages)[0]
+            if doc_type in LETTERS:
+                letters.append((file, doc_type))
+                continue
+            if doc_type is DocType.NDA:
+                failed_ndas.append(file)
+            leave_out(file, doc_type, error)
             continue
+        # A letter linked when this company had one NDA may be about the new one.
+        tasks += [
+            ReviewTask(
+                id=f"{nda.nda_id}-{e.event_id}",
+                nda_id=nda.nda_id,
+                reason=f"{e.event_type} {e.event_id} is linked to {e.nda_id}, the same company's "
+                "other NDA. Check which one it is about",
+            )
+            for e in events.values()
+            if e.nda_id in ndas and ndas[e.nda_id][0].counterparty_id == nda.counterparty_id
+        ]
         add_tasks(args.registry / "review_tasks.csv", tasks)
-        number += 1
+        ndas[nda.nda_id] = (nda, path)
         written += 1
         print(f"{nda.nda_id} {file.source_path}")
+
+    # Letters come last, so that every NDA is counted first.
+    for file, doc_type in letters:
+        try:
+            company_ids = _company_ids(file, counterparties, aliases)
+            if len(company_ids) != 1:
+                named = ", ".join(sorted(company_ids)) or "none"
+                raise ValueError(f"can't tell which company this is from. Known companies: {named}")
+            theirs = [n for n, (nda, _) in ndas.items() if nda.counterparty_id in company_ids]
+            if len(theirs) != 1:
+                raise ValueError(
+                    f"the company has {len(theirs)} NDAs: {', '.join(theirs) or 'none'}"
+                )
+            for other in failed_ndas:
+                if company_ids & _company_ids(other, counterparties, aliases):
+                    raise ValueError(
+                        f"another NDA of this company is not loaded: {other.source_path}"
+                    )
+            nda, path = ndas[theirs[0]]
+            link = source_link(file.source_path, args.pdf_folder, args.base_url)
+            # An NDA can list an event that has no file yet. Its id is taken too.
+            listed = [event_id for other, _ in ndas.values() for event_id in other.events]
+            event_id = next_id("E", [*events, *listed])
+            event, tasks = read_letter(file, LETTERS[doc_type], event_id, nda, link)
+            write_event(event, path, file.pages, args.registry / "events")
+        except (OSError, ValueError) as error:
+            leave_out(file, doc_type, error)
+            continue
+        add_tasks(args.registry / "review_tasks.csv", tasks)
+        events[event.event_id] = event
+        linked += 1
+        print(f"{event.event_id} {file.source_path}: {event.event_type} of {nda.nda_id}")
 
     with (args.registry / "not_loaded.csv").open("w", newline="", encoding="utf-8") as out:
         writer = csv.DictWriter(out, NOT_LOADED_COLUMNS)
         writer.writeheader()
         writer.writerows(map(_safe, not_loaded))
-    print(f"{written} written, {kept} already done, {len(not_loaded)} not loaded")
-    events = [row for row in not_loaded if row.get("doc_type") in EVENTS]
-    if events:
+    print(
+        f"{written} NDAs written, {linked} letters linked, {kept} already done, "
+        f"{len(not_loaded)} not loaded"
+    )
+    by_hand = [row for row in not_loaded if row.get("doc_type") in EVENTS]
+    if by_hand:
         print(
-            f"WARNING: {len(events)} amendments, renewals or notices need an event file made by "
+            f"WARNING: {len(by_hand)} amendments, renewals or notices need an event file made by "
             "hand. Until then, their NDAs can show the wrong status:",
             file=sys.stderr,
         )
-        for row in events:
+        for row in by_hand:
             print(f"  {row['doc_type']}: {row['source_path']}", file=sys.stderr)
     return 1 if not_loaded else 0
 

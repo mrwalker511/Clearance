@@ -64,5 +64,18 @@ uv run python -m clearance.sync REGISTRY OUTPUT
 
 - Put quotes around any path with a space, such as `"C:\Clearance work\pdfs"`.
 - Run all the steps for one set of files on one computer. Each step stores full file paths.
-- For the local model, see `llama-setup.md`. It covers Mac only so far. Without a model, add
-  `--no-model` to the extract command, and every record goes to review.
+- For the local model, see `llama-setup.md`. Without a model, add `--no-model` to the extract
+  command, and every record goes to review.
+
+## Termination and non-renewal letters
+
+The extract command links a letter to an NDA only if the company has exactly one NDA. It writes the
+letter to `REGISTRY/events/` and the NDA shows Needs Review until an attorney checks it.
+
+To confirm a letter, compare the event file with the PDF, fix any value, and set
+`review_status: Verified` in that file. If it is linked to the wrong NDA, change `nda_id` in the
+event file and move its id to the `events` list of the right NDA.
+
+Every other letter is listed in `REGISTRY/not_loaded.csv` with the reason. So is every amendment
+and renewal. Each needs an event file made by hand. **Until then, a terminated NDA can still show
+as Active.**

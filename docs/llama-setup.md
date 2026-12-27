@@ -1,7 +1,8 @@
 # Run the local model
 
-`llama-server` runs the language model on your Mac. Extraction sends NDA text to it and nowhere
-else. These steps are for an Apple Silicon Mac with 32 GB of memory.
+`llama-server` runs the language model on your computer. Extraction sends NDA text to it and
+nowhere else. Steps 1 to 5 are for an Apple Silicon Mac with 32 GB of memory. For Windows, see
+"Windows with Gemma" below, then steps 4 and 5.
 
 ## 1. Install
 
@@ -64,11 +65,47 @@ use, and `recommendedMaxWorkingSetSize`, which is your Mac's real GPU memory lim
 Score thresholds are in `src/clearance/extract/config.py`. Change them after measuring accuracy on
 your test set.
 
+## Windows with Gemma
+
+Not tested on a real Windows PC yet. In PowerShell:
+
+```powershell
+winget install llama.cpp
+```
+
+Open a new PowerShell window. Use one of these, on one line each.
+
+If you already have Gemma as a `.gguf` file:
+
+```powershell
+llama-server -m "C:\path\to\gemma.gguf" --host 127.0.0.1 --port 8080 --ctx-size 16384 --parallel 1
+```
+
+If not, this downloads it first. No NDA text is involved:
+
+```powershell
+llama-server -hf ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_0 --host 127.0.0.1 --port 8080 --ctx-size 16384 --parallel 1 --no-mmproj
+```
+
+| Model | File size | When to use it |
+| --- | --- | --- |
+| `ggml-org/gemma-4-26B-A4B-it-GGUF` | 14.6 GB (Q4_0) | Start here with 32 GB of memory. Only part of the model runs for each word. |
+| `ggml-org/gemma-4-E4B-it-GGUF` | 4.6 GB (Q4_0) | If the first is too slow or runs out of memory. Expect more mistakes. |
+
+Both are Apache 2.0. Sizes were checked in December 2026. Compare accuracy on your labelled test
+set before you trust either.
+
+- The startup log names the graphics card if one is in use. If it names none, the model runs on the
+  processor, which is slower but works.
+- In PowerShell, set a variable from step 5 with `$env:CLEARANCE_LLM_URL = "http://127.0.0.1:8080"`.
+- Give the server an instruction-tuned model (the name has `it`). An embedding model can't fill in
+  fields, and nothing here uses one.
+
 ## If something goes wrong
 
 | Problem | Fix |
 | --- | --- |
 | `llama-server is not running` | Start it (step 3) and wait for the health check to answer. |
-| The Mac slows down, or the server stops while loading | Close apps, then try `--ctx-size 8192`. Next, try a 3-bit version of the same model. |
+| The computer slows down, or the server stops while loading | Close apps, then try `--ctx-size 8192`. Next, try a 3-bit version of the same model. |
 | `the model stopped early: length` | The answer was cut off. Raise `LLM_MAX_TOKENS` in the config, and `--ctx-size` if needed. |
 | Many quotes are rejected | The model is not copying the text exactly. Try another model. Never loosen the quote check. |
