@@ -235,9 +235,17 @@ def _has(pattern: str, text: str) -> re.Match | None:
 
 
 # Sentences about how long information is protected, not how long the agreement runs.
-SURVIVAL = r"surviv|obligation|protected|confidential\w*\s+(?:shall|will)|each\s+disclosure"
+SURVIVAL = (
+    r"surviv|obligation|protected|in\s+(?:strict\s+)?confidence"
+    r"|confidential\w*\s+(?:shall|will)|each\s+disclosure"
+)
 RENEWS = r"(?:automatic\w*|auto)[\s-]+(?:be\s+)?(?:renew|extend)|renews?\s+automatic"
 NOT_RENEW = r"\bnot\s+(?:be\s+)?(?:automatic\w*\s+)?(?:renew|extend)"
+# Sentences about another agreement, or about hiring and competing.
+OTHER_TERMS = (
+    r"supersede|\breplaces\b|\b(?:prior|previous|earlier|existing)\s+(?:\w+\s+)?agreement"
+    r"|solicit|compet|restriction|exclusiv"
+)
 # Notices that have nothing to do with ending or renewing the NDA.
 OTHER_NOTICE = r"\bcure\b|\bbreach|\bdefault|subpoena|court|compel|legally\s+required"
 
@@ -248,6 +256,8 @@ def find_fields(pages: dict[int, str], our_names: list[str], their_names: list[s
     fallback_dates: list[Found] = []
     for page, text in pages.items():
         for sentence in _sentences(text):
+            if _has(OTHER_TERMS, sentence):
+                continue
 
             def add(field: str, value: object, quote: str, page: int = page) -> None:
                 found.append(Found(field, value, page, quote.strip()))
@@ -319,7 +329,7 @@ def _term(sentence, add) -> None:
             if lead and not _has(r"^\W*\s*(?:prior|before|written|notice)", after):
                 add("renewal_term_months", d.months, sentence[lead.start() : d.end])
         elif lead := _has(
-            r"\bterm\b[^,.;]{0,40}\s(?:of|is|be|for)\s+(?:an?\s+)?(?:period\s+of\s+)?$"
+            r"\bterm\s*:\s*$|\bterm\b[^,.;]{0,40}\s(?:of|is|be|for)\s+(?:an?\s+)?(?:period\s+of\s+)?$"
             r"|\b(?:effect|force|valid|continues?|remains?)\b[^,.;]{0,40}\bfor\s+(?:an?\s+)?"
             r"(?:initial\s+)?(?:(?:period|term)\s+of\s+)?$",
             before,
@@ -394,7 +404,16 @@ def _survival(sentence, add) -> None:
             r"(?:terminat\w+|expir\w+|ends?\b)(?:\s+of\s+(?:this|the)\s+agreement)?",
             after,
         )
-        if tail := disclosed or ended:
+        # "survive any termination of this Agreement for two years"
+        survives = _has(
+            r"\bsurviv\w*\b[^,.;]{0,40}\b(?:terminat|expir)\w+[^,.;]{0,40}\bfor\b[^,.;]{0,20}$",
+            sentence[: d.start],
+        )
+        if survives and not disclosed:
+            quote = sentence[survives.start() : d.end]
+            add("survival_basis", SurvivalBasis.FROM_END.value, quote)
+            add("survival_months", d.months, quote)
+        elif tail := disclosed or ended:
             basis = SurvivalBasis.FROM_DISCLOSURE if disclosed else SurvivalBasis.FROM_END
             quote = sentence[d.start : d.end + tail.end()]
             add("survival_basis", basis.value, quote)

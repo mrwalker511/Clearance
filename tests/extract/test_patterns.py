@@ -55,6 +55,7 @@ def test_a_duration_whose_words_and_digits_disagree_is_skipped():
         ("The Effective Date is May 1, 2020.", {("effective_date", date(2020, 5, 1))}),
         ("This Agreement is made as of May 1, 2020.", {("effective_date", date(2020, 5, 1))}),
         ("It refers to a letter of May 1, 2020.", set()),
+        ("Term: 24 months from the Effective Date.", {("term_months", 24)}),
         ("This Agreement expires two (2) years from the Effective Date.", {("term_months", 24)}),
         (
             "This Agreement shall remain in full force and effect for a period of 18 months.",
@@ -77,6 +78,34 @@ def test_how_long_obligations_last_is_not_the_term():
         "The obligations of confidentiality shall remain in effect for a period of five (5) years."
     )
     assert fields(text) == set()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It supersedes the agreement effective as of June 1, 2015.",
+        "The parties' prior agreement had a term of twelve (12) months.",
+        "This non-solicitation clause remains in effect for a period of 12 months.",
+    ],
+)
+def test_other_agreements_and_restrictions_are_ignored(text):
+    assert fields(text) == set()
+
+
+@pytest.mark.parametrize(
+    ("text", "basis", "months"),
+    [
+        ("Duties survive any termination of this Agreement for two (2) years.", "From end", 24),
+        (
+            "It is held in confidence for 3 years from the date of disclosure.",
+            "From disclosure",
+            36,
+        ),
+        ("Its obligations last five years following expiration.", "From end", 60),
+    ],
+)
+def test_survival(text, basis, months):
+    assert fields(text) == {("survival_basis", basis), ("survival_months", months)}
 
 
 @pytest.mark.parametrize(
