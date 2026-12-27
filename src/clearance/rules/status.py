@@ -373,13 +373,13 @@ def _apply_termination(
         return sharing
     end, how, dates = min(found, key=lambda f: f[0])
 
-    if sharing.status is SharingStatus.NEEDS_REVIEW:  # engagement end unknown (decision 5)
-        return replace(sharing, reason=f"{sharing.reason}. {how}", dates=sharing.dates | dates)
     if sharing.end and not sharing.renews and end > sharing.end:
         return sharing  # it ends, or ended, on its own first
     dates = sharing.dates | dates
     if as_of > end:
         return _Sharing(SharingStatus.TERMINATED, "A3", how, dates, end)
+    if sharing.status is SharingStatus.NEEDS_REVIEW:  # engagement end unknown (decision 5)
+        return replace(sharing, reason=f"{sharing.reason}. {how}", dates=dates)
     return _Sharing(
         SharingStatus.ACTIVE,
         "A4",

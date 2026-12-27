@@ -552,12 +552,34 @@ def test_a12_a13_outer_limit_with_unknown_end():
 
 
 @pytest.mark.parametrize(("outer", "rule"), [(None, "A11 / B6"), (24, "A13 / B6")])
-def test_termination_with_unknown_engagement_end_needs_review_and_names_the_notice(outer, rule):
+def test_termination_decides_an_engagement_nda_with_an_unknown_end(outer, rule):
     nda = make_nda(**ENGAGEMENT, outer_limit_months=outer, termination_notice_days=30)
     event = make_event("Termination", notice_received_date=date(2026, 10, 1))
+    last_day = evaluate(nda, [event], date(2026, 10, 31))
+    assert (last_day.sharing_status, last_day.rule_fired) == ("Needs Review", rule)
+    assert "is 2026-10-31" in last_day.status_reason
+    after = evaluate(nda, [event], date(2026, 11, 1))
+    assert outcome(after) == ("Terminated", "Protected", "A3 / B2")
+    assert after.computed_end_date == date(2026, 10, 31)
+
+
+@pytest.mark.parametrize(
+    ("terminated", "rule", "end"),
+    [
+        (date(2026, 5, 1), "A3 / B2", date(2026, 5, 1)),
+        (date(2026, 7, 1), "A12 / B2", date(2026, 5, 31)),  # the outer limit passed first
+    ],
+)
+def test_termination_before_or_after_the_outer_limit(terminated, rule, end):
+    nda = make_nda(**ENGAGEMENT, outer_limit_months=12)
+    event = make_event("Termination", effective_date=terminated)
     result = evaluate(nda, [event], TODAY)
-    assert (result.sharing_status, result.rule_fired) == ("Needs Review", rule)
-    assert "Termination E1: notice received 2026-10-01" in result.status_reason
+    assert (result.rule_fired, result.computed_end_date) == (rule, end)
+
+
+def test_termination_of_an_engagement_nda_without_a_notice_period():
+    event = make_event("Termination", notice_received_date=date(2026, 10, 1))
+    assert outcome(evaluate(make_nda(**ENGAGEMENT), [event], TODAY)) == REVIEW_A1
 
 
 # ---------- Table B ----------
