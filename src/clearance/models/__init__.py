@@ -20,6 +20,7 @@ from .enums import (
     TaskStatus,
 )
 from .files import (
+    load_counterparties,
     load_event,
     load_nda,
 )
@@ -65,6 +66,7 @@ __all__ = [
     "StatusResult",
     "SurvivalBasis",
     "TaskStatus",
+    "load_counterparties",
     "load_event",
     "load_nda",
     "normalize_name",

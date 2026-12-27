@@ -31,7 +31,7 @@ cover, and is information we already shared still protected?"
 | `src/clearance/rules/` | Rules engine (Tables A and B), date math, name lookup |
 | `src/clearance/ingest/` | File inventory, text and OCR, document classification |
 | `src/clearance/extract/` | Field extraction, quote checks, scoring, writing the Markdown files |
-| `src/clearance/sync/` | Publishing the index and review queue |
+| `src/clearance/sync/` | Writing the index and review queue to local files for manual import |
 | `src/clearance/models/` | Shared models and file loading |
 
 Each session changes only its own folder and its own tests, such as `tests/test_rules.py`.
@@ -65,8 +65,8 @@ The first rule that decides the answer wins.
 | A0 | No NDA found for the name, its aliases or a confirmed parent | Unknown | “No NDA on file for X or its known names” |
 | A1 | A key field (effective date, type, term, signature) is missing or below the confidence threshold and unchecked; the copy isn’t fully signed; or a termination or non-renewal notice has no received date | Needs Review | Names the weak field and its confidence |
 | A2 | Chosen date is before the effective date | Not Yet Effective | “Not yet effective until \[date\]” |
-| A3 | Termination takes effect (stated date, or notice received plus notice period) on or before the chosen date | Terminated | Notice date, notice period, termination date |
-| A4 | Termination takes effect after the chosen date | Active, with warning | “Terminating on \[date\]” |
+| A3 | Termination takes effect (stated date, or notice received plus notice period) before the chosen date | Terminated | Notice date, notice period, termination date |
+| A4 | Termination takes effect on or after the chosen date | Active, with warning | “Terminating on \[date\]” |
 | A5 | Evergreen, not terminated | Active | “Evergreen since \[date\], no termination on file” |
 | A6 | Fixed term, chosen date on or before the end date (after amendments) | Active | Start date plus term gives end date, with each amendment that changed it |
 | A7 | Fixed term, chosen date after the end date | Expired | Same calculation |
@@ -201,28 +201,34 @@ The code in `src/clearance/models/` is what counts.
 - `ndas/<nda_id>-<name>.md` holds an NDA. `events/<event_id>-<name>.md` holds an amendment,
   renewal, termination or non-renewal. `events` in the NDA lists the event ids.
 - Extracted text goes under `## Page N` headings. See `tests/fixtures/` for examples.
+- `counterparties.yaml` holds every company and alias. Load it with `load_counterparties(path)`.
 - Load files with `load_nda(path)` and `load_event(path)`. Both return the record and its pages,
   and fail if a value lacks a confidence, or a quote is not on its page.
 - "The document does not say" needs no quote: `survival_basis: None`,
   `affiliate_coverage: Unclear`, `signed_status: Unsigned`. An empty field means "not extracted".
 
-## Open questions
+## Decisions
 
-Not decided yet. If your work depends on one, stop and ask the user.
+Made by the user after the plan was written. They win over the plan.
 
-1. **SharePoint sync:** "No external APIs" conflicts with the plan's sync through Microsoft Graph.
-2. **Subsidiaries with no NDA:** the files have nowhere to store them, or whether a parent
-   relationship is confirmed. A15 and A16 need both.
-3. **Handwritten values:** an attorney's reading may not match the OCR text, so the quote check
-   rejects it.
-4. **Engagement end dates taken from an NDA** have no place for a page and quote yet.
-5. **Termination of an engagement NDA whose end date is unknown:** Table A says Terminated (A3).
-   The plan's sample code says Needs Review (A11, A13).
-6. **Last day:** an NDA is Active on its end date, but Terminated on its termination date.
+1. **No Microsoft Graph.** Sync writes the index and review queue to local files, which a person
+   imports into SharePoint by hand. Each row shows the date its status was computed for.
+2. **Every known company is in `counterparties.yaml`,** including subsidiaries with no NDA. This
+   file decides parents and aliases; `parent` and `aliases` in an NDA are only what it says there.
+   A subsidiary with no known parent stands alone and is never matched to another company.
+3. **Handwriting:** a named attorney can confirm a value the page text can't match, using
+   `handwriting_confirmed_by`. It still needs a page and a quote. Extraction never sets this.
+4. **Engagement end dates taken from an NDA** need a page and quote in `end_date_evidence`.
+5. **Engagement NDAs usually state how they start and end,** so extract those terms first.
+   **Assumption, not confirmed:** if the end is still unknown, the outer limit has not passed and
+   there is a termination notice, the answer is Needs Review, naming the notice.
+6. **An NDA is still valid on its termination date.** It is Active that day (A4) and Terminated
+   from the next day (A3).
 
-The plan's sample rules code also has gaps that can give a wrong status. Do not copy them:
+The plan's sample rules code has gaps that can give a wrong status. Do not copy them:
 
 - A missing notice period counts as 0 days.
 - An amendment or renewal is ignored if it has no effective date or no field the code recognizes.
 - A field with no confidence score passes, and a low score on `outer_limit_months`,
   `renewal_term_months` or the notice periods is never checked.
+- It treats an NDA as Terminated on its termination date. See decision 6.

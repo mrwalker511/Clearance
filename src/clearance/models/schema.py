@@ -88,6 +88,8 @@ class Evidence(BaseModel):
 
     page: Page
     quote: Text
+    # A named attorney read handwriting that the page text can't match.
+    handwriting_confirmed_by: Text | None = None
 
 
 class ExtractedField(BaseModel):
@@ -116,6 +118,7 @@ class Engagement(BaseModel):
     end_date: date | None = None
     end_date_confirmed: bool = False
     end_date_source: EndDateSource | None = None
+    end_date_evidence: Evidence | None = None  # required when the source is the NDA text
 
 
 class Signatory(BaseModel):
