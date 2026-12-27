@@ -76,7 +76,7 @@ def extract_nda(
     unread = f"OCR could not read any words on page {unread}" if unread else ""
     doc_type, unsigned = classify(pages)
     if doc_type is not DocType.NDA:
-        raise ValueError(f"{nda_id} is not an NDA: {doc_type}" + (f". {unread}" if unread else ""))
+        raise ValueError(f"not an NDA: {doc_type}" + (f". {unread}" if unread else ""))
 
     def unsure(page: int, quote: str) -> str | None:
         return weak_words_in(quote, pages.get(page, ""), (weak_words or {}).get(page, {}))
