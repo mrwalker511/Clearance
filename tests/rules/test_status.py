@@ -14,6 +14,7 @@ from clearance.rules import evaluate
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 TODAY = date(2026, 12, 22)
 ONE_WAY = "One-way NDA: it protects what they share with us, not what we share with them"
+NO_DIRECTION = "Direction not recorded: this NDA may not protect what we share with them"
 
 FIXED = {"nda_type": "Fixed", "effective_date": date(2023, 1, 1), "term_months": 24}  # 2024-12-31
 AUTO = {
@@ -34,6 +35,7 @@ def make_nda(**values):
         "source_url": "https://example.com/n1.pdf",
         "sha256": "0" * 64,
         "nda_type": "Evergreen",
+        "direction": "Mutual",
         "effective_date": date(2020, 1, 1),
         "signed_status": "Fully",
         "review_status": "Verified",
@@ -485,6 +487,17 @@ def test_active_one_way_nda_that_does_not_protect_us_warns():
     event = make_event("Termination", effective_date=date(2027, 1, 31))
     assert evaluate(theirs, [event], TODAY).warning == f"Terminating on 2027-01-31. {ONE_WAY}"
     assert evaluate(theirs, [event], date(2027, 2, 1)).warning is None
+
+
+def test_active_nda_with_no_direction_warns():
+    unknown = make_nda(direction=None)
+    result = evaluate(unknown, [], TODAY)
+    assert outcome(result) == ("Active", "Protected", "A5 / B1")
+    assert result.warning == NO_DIRECTION
+    event = make_event("Termination", effective_date=date(2027, 1, 31))
+    pending = evaluate(unknown, [event], TODAY)
+    assert pending.warning == f"Terminating on 2027-01-31. {NO_DIRECTION}"
+    assert evaluate(unknown, [event], date(2027, 2, 1)).warning is None
 
 
 def test_one_way_warning_follows_an_amended_direction():
