@@ -24,13 +24,13 @@ from clearance.models import (
     normalize_name,
 )
 
-GLOBEX = (Path(__file__).parent / "fixtures/ndas/N2-globex.md").read_text()
+GLOBEX = (Path(__file__).parent / "fixtures/ndas/N2-globex.md").read_text(encoding="utf-8")
 
 
 def load_edited(tmp_path, old, new):
     assert old in GLOBEX
     path = tmp_path / "edited.md"
-    path.write_text(GLOBEX.replace(old, new, 1))
+    path.write_text(GLOBEX.replace(old, new, 1), encoding="utf-8")
     return load_nda(path)[0]
 
 
@@ -87,7 +87,9 @@ def test_engagement_end_date_from_the_nda_needs_a_quote(tmp_path):
 
 def test_parent_must_be_a_listed_company(tmp_path):
     path = tmp_path / "counterparties.yaml"
-    path.write_text("counterparties: [{id: C2, legal_name: X, parent_id: C1}]\naliases: []\n")
+    path.write_text(
+        "counterparties: [{id: C2, legal_name: X, parent_id: C1}]\naliases: []\n", encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="company C1 is not in the file"):
         load_counterparties(path)
 
@@ -95,9 +97,9 @@ def test_parent_must_be_a_listed_company(tmp_path):
 def test_event_not_on_file_needs_no_document(tmp_path):
     path = tmp_path / "E9.md"
     text = "---\nevent_id: E9\nnda_id: N1\nevent_type: Amendment\non_file: false\n---\n"
-    path.write_text(text)
+    path.write_text(text, encoding="utf-8")
     assert load_event(path)[0].on_file is False
-    path.write_text(text.replace("false", "true"))
+    path.write_text(text.replace("false", "true"), encoding="utf-8")
     with pytest.raises(ValueError, match="source_url and sha256"):
         load_event(path)
 

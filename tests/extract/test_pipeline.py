@@ -43,7 +43,7 @@ def test_each_sample_is_read_correctly_and_written(sample, extract, tmp_path, na
 
     path = write_nda(nda, pages, tmp_path)
     assert load_nda(path) == (nda, pages)
-    assert "status:" not in path.read_text().replace("signed_status:", "").replace(
+    assert "status:" not in path.read_text(encoding="utf-8").replace("signed_status:", "").replace(
         "review_status:", ""
     )
 

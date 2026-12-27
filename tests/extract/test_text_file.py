@@ -26,7 +26,7 @@ By: /s/ Robin Specimen"""
 
 needs_ocr = pytest.mark.skipif(
     not (shutil.which("ocrmypdf") and shutil.which("tesseract")),
-    reason="OCR tools missing. Run: brew install tesseract ocrmypdf",
+    reason="OCR tools missing. See docs/setup.md",
 )
 
 
@@ -53,14 +53,16 @@ def test_reads_what_ingest_writes(tmp_path):
 
 def test_a_file_without_the_weak_word_list_is_refused(tmp_path):
     path = save(tmp_path, {1: "one"}, {})
-    path.write_text(path.read_text().replace("ocr_weak_words: {}\n", ""))
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("ocr_weak_words: {}\n", ""), encoding="utf-8"
+    )
     with pytest.raises(ValueError, match="no ocr_weak_words.*run the text step again"):
         read_text_file(path)
 
 
 def test_a_file_with_a_missing_page_is_refused(tmp_path):
     path = save(tmp_path, {1: "one", 2: "two"}, {})
-    path.write_text(path.read_text().split("## Page 2")[0])
+    path.write_text(path.read_text(encoding="utf-8").split("## Page 2")[0], encoding="utf-8")
     with pytest.raises(ValueError, match="all of its 2 pages"):
         read_text_file(path)
 
