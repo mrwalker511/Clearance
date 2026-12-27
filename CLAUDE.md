@@ -227,7 +227,7 @@ Made by the user after the plan was written. They win over the plan.
 6. **An NDA is still valid on its termination date.** It is Active that day (A4) and Terminated
    from the next day (A3).
 7. **An Active one-way NDA where only they disclose carries a warning** that it does not protect
-   what we share. Its status does not change.
+   what we share. So does one whose direction is not recorded. The status does not change.
 8. **Each event has its own `review_status`.** An attorney sets it to Verified to clear a
    low-confidence amendment or notice. Verifying the NDA does not cover its events.
 

@@ -32,6 +32,8 @@ from .dates import add_months, earliest_protected_disclosure, notice_end, term_e
 HIGH_CONFIDENCE = 0.90
 
 ONE_WAY = "One-way NDA: it protects what they share with us, not what we share with them"
+NO_DIRECTION = "Direction not recorded: this NDA may not protect what we share with them"
+DIRECTION_WARNINGS = {Direction.THEY_DISCLOSE: ONE_WAY, None: NO_DIRECTION}
 
 CHANGES = (EventType.AMENDMENT, EventType.RENEWAL)
 
@@ -264,8 +266,10 @@ def _decide_sharing(
         dates[f"{event.event_id}_effective_date"] = event.effective_date
     sharing = replace(sharing, dates=dates | sharing.dates)
     sharing = _apply_termination(nda, events, as_of, sharing)
-    if sharing.status is SharingStatus.ACTIVE and terms.direction is Direction.THEY_DISCLOSE:
-        warning = f"{sharing.warning}. {ONE_WAY}" if sharing.warning else ONE_WAY
+    if sharing.status is SharingStatus.ACTIVE and terms.direction in DIRECTION_WARNINGS:
+        warning = DIRECTION_WARNINGS[terms.direction]
+        if sharing.warning:
+            warning = f"{sharing.warning}. {warning}"
         sharing = replace(sharing, warning=warning)
     if changes:
         notes = "; ".join(
