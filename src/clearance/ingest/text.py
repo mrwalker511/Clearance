@@ -60,7 +60,9 @@ def ocr(data: bytes, page_numbers: list[int]) -> dict[int, OcrPage]:
             str(source), "-",
         ]  # fmt: skip
         env = os.environ | {"TMPDIR": str(work)}
-        result = subprocess.run(command, env=env, capture_output=True, text=True)
+        result = subprocess.run(
+            command, env=env, capture_output=True, encoding="utf-8", errors="replace"
+        )
         if result.returncode != 0:
             raise RuntimeError(f"OCRmyPDF failed: {result.stderr.strip()[-500:]}")
         return {number: _read_ocr_page(work, number) for number in page_numbers}
@@ -119,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     for tool in ("ocrmypdf", "tesseract"):
         if shutil.which(tool) is None:
-            parser.error(f"{tool} is not installed. Run: brew install tesseract ocrmypdf")
+            parser.error(f"{tool} was not found. See docs/setup.md")
 
     args.output.mkdir(parents=True, exist_ok=True)
     with args.inventory.open(newline="", encoding="utf-8") as file:
@@ -152,4 +154,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Windows can't print every letter a file name may hold. Show a code for it, don't crash.
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

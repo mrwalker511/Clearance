@@ -1,7 +1,10 @@
 """The command: a folder of text files in, NDA records and review tasks out."""
 
 import csv
+import os
 import shutil
+import subprocess
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -39,7 +42,7 @@ NOTICE = "NOTICE OF TERMINATION\n\nGlobex Inc. is ending its Nondisclosure Agree
 def folders(tmp_path):
     for name in ("text", "registry", "pdfs"):
         (tmp_path / name).mkdir()
-    (tmp_path / "registry" / "counterparties.yaml").write_text(COMPANIES)
+    (tmp_path / "registry" / "counterparties.yaml").write_text(COMPANIES, encoding="utf-8")
     return tmp_path
 
 
@@ -85,12 +88,15 @@ def test_a_second_run_keeps_ids_and_an_attorneys_fixes(folders):
     add_text(folders, "b.pdf", {1: NDA_TEXT})
     run(folders)
     path = folders / "registry" / "ndas" / "N0001-globex.md"
-    path.write_text(path.read_text().replace("review_status: Needs Review", "owner: Attorney"))
-    before, tasks = path.read_text(), rows(folders, "review_tasks.csv")
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("review_status: Needs Review", "owner: Attorney"),
+        encoding="utf-8",
+    )
+    before, tasks = path.read_text(encoding="utf-8"), rows(folders, "review_tasks.csv")
 
     add_text(folders, "a.pdf", {1: NDA_TEXT})  # sorts first, but must not take N0001
     assert run(folders) == 0
-    assert path.read_text() == before
+    assert path.read_text(encoding="utf-8") == before
     assert [(n.nda_id, n.sha256[0]) for n in records(folders).values()] == [
         ("N0001", "b"),
         ("N0002", "a"),
@@ -113,7 +119,7 @@ def test_a_termination_notice_is_never_skipped_quietly(folders, capsys):
 def test_files_that_fail_are_listed_and_the_rest_carry_on(folders):
     add_text(folders, "a.pdf", {1: NDA_TEXT.replace("Globex Inc.", "Unheard Of Ltd")})
     add_text(folders, "b.pdf", {1: NDA_TEXT})
-    (folders / "text" / "old.md").write_text("no front matter")
+    (folders / "text" / "old.md").write_text("no front matter", encoding="utf-8")
     assert run(folders) == 1
     reasons = {Path(r["source_path"]).name: r["reason"] for r in rows(folders, "not_loaded.csv")}
     assert "can't tell which company" in reasons["a.pdf"]
@@ -127,10 +133,22 @@ def test_a_pdf_outside_the_pdf_folder_gets_no_made_up_link(folders):
     assert records(folders) == {}
 
 
+def test_any_file_name_can_be_printed(folders):
+    """Windows writes to a pipe or file in cp1252, which has no Japanese letters."""
+    add_text(folders, "契約.pdf", {1: NDA_TEXT}, sha="1")
+    command_line = [sys.executable, "-m", "clearance.extract", folders / "text"]
+    command_line += [folders / "registry", "--pdf-folder", folders / "pdfs", "--no-model"]
+    command_line += ["--base-url", "https://sharepoint.example.com", "--our-name", "Example Corp"]
+    env = os.environ | {"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
+    result = subprocess.run(command_line, env=env, capture_output=True, encoding="cp1252")
+    assert result.returncode == 0, result.stderr
+    assert "1 written" in result.stdout
+
+
 def test_a_broken_record_stops_the_run(folders, capsys):
     """Its hash and number can't be read, so carrying on could create a second record."""
     (folders / "registry" / "ndas").mkdir()
-    (folders / "registry" / "ndas" / "N0001-globex.md").write_text("broken")
+    (folders / "registry" / "ndas" / "N0001-globex.md").write_text("broken", encoding="utf-8")
     add_text(folders, "a.pdf", {1: NDA_TEXT})
     with pytest.raises(SystemExit):
         run(folders)
@@ -175,7 +193,7 @@ def test_ocr_doubts_reach_the_record_and_the_rules_engine(folders, monkeypatch):
 
 @pytest.mark.skipif(
     not (shutil.which("ocrmypdf") and shutil.which("tesseract")),
-    reason="OCR tools missing. Run: brew install tesseract ocrmypdf",
+    reason="OCR tools missing. See docs/setup.md",
 )
 def test_from_pdfs_to_a_registry_that_sync_can_load(folders):
     inventory.main([str(PDFS), str(folders / "inventory.csv")])

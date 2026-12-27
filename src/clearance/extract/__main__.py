@@ -164,4 +164,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Windows can't print every letter a file name may hold. Show a code for it, don't crash.
+    sys.stdout.reconfigure(errors="backslashreplace")
     sys.exit(main())

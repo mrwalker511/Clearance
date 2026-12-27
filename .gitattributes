@@ -1,0 +1,2 @@
+# Git sees these small PDFs as text. On Windows it would change their line endings and break them.
+*.pdf binary

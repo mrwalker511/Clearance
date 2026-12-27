@@ -13,7 +13,7 @@ PDFS = Path(__file__).parents[1] / "fixtures" / "pdfs"
 
 needs_ocr = pytest.mark.skipif(
     not (shutil.which("ocrmypdf") and shutil.which("tesseract")),
-    reason="OCR tools missing. Run: brew install tesseract ocrmypdf",
+    reason="OCR tools missing. See docs/setup.md",
 )
 
 
@@ -158,4 +158,4 @@ def test_missing_ocr_tools_stop_the_run(one_pdf, monkeypatch, capsys):
     monkeypatch.setattr(text.shutil, "which", lambda tool: None)
     with pytest.raises(SystemExit):
         text.main([str(one_pdf / "inventory.csv"), str(one_pdf / "out")])
-    assert "brew install tesseract ocrmypdf" in capsys.readouterr().err
+    assert "docs/setup.md" in capsys.readouterr().err

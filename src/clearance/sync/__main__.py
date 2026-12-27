@@ -1,6 +1,7 @@
 """python -m clearance.sync REGISTRY OUTPUT [--as-of YYYY-MM-DD] [--dry-run]"""
 
 import argparse
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -40,4 +41,6 @@ def main(argv: list[str] | None = None, evaluate: Evaluate | None = ENGINE) -> N
 
 
 if __name__ == "__main__":
+    # Windows can't print every letter a file name may hold. Show a code for it, don't crash.
+    sys.stdout.reconfigure(errors="backslashreplace")
     main()

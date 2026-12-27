@@ -1,0 +1,40 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      PYTHONWARNDEFAULTENCODING: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install OCR tools (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          choco install tesseract --yes --no-progress
+          pipx install uv
+          uv tool install ocrmypdf
+          "C:\Program Files\Tesseract-OCR" >> $env:GITHUB_PATH
+          uv tool dir --bin >> $env:GITHUB_PATH
+      - name: Install OCR tools (Mac)
+        if: runner.os == 'macOS'
+        run: brew install uv tesseract ocrmypdf
+      # Without these two the OCR tests would be skipped, so fail here instead.
+      - run: tesseract --version
+      - run: ocrmypdf --version
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run ruff format --check
+      - run: uv run pytest -rs
