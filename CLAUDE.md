@@ -162,7 +162,7 @@ Every table -> AuditLog (git history for the Markdown, list history for SharePoi
 | nda\_id, event\_type | Amendment / Renewal / Termination / Non-renewal |
 | effective\_date, notice\_sent\_date, notice\_received\_date |  |
 | changed\_field, new\_value | e.g. term\_months to 36 |
-| document\_id, signed\_status, on\_file, reference | on\_file is false when the text mentions it but no document exists |
+| document\_id, signed\_status, review\_status, on\_file, reference | on\_file is false when the text mentions it but no document exists |
 
 **Engagement** and **NDA\_Engagement**
 
@@ -226,6 +226,10 @@ Made by the user after the plan was written. They win over the plan.
    If the notice period is needed but missing, the answer is Needs Review (A1), never 0 days.
 6. **An NDA is still valid on its termination date.** It is Active that day (A4) and Terminated
    from the next day (A3).
+7. **An Active one-way NDA where only they disclose carries a warning** that it does not protect
+   what we share. Its status does not change.
+8. **Each event has its own `review_status`.** An attorney sets it to Verified to clear a
+   low-confidence amendment or notice. Verifying the NDA does not cover its events.
 
 The plan's sample rules code has gaps that can give a wrong status. Do not copy them:
 

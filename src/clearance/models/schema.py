@@ -199,6 +199,7 @@ class AgreementEvent(BaseModel):
     new_value: bool | int | date | Text | None = None
     on_file: bool  # False: the NDA mentions it, but we have no document
     signed_status: SignedStatus = SignedStatus.UNSIGNED
+    review_status: ReviewStatus = ReviewStatus.UNREVIEWED
     reference: Text | None = None  # where it is mentioned, for example "page 3"
     source_url: Text | None = None
     sha256: Sha256 | None = None

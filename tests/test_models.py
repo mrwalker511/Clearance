@@ -110,6 +110,8 @@ def test_missing_facts_never_count_in_our_favor():
     assert Counterparty(id="C2", legal_name="X", parent_id="C1").relationship_status == "Unknown"
     engagement = Engagement(id="G9", name="X", counterparty_id="C9", end_date=date(2026, 1, 1))
     assert engagement.end_date_confirmed is False
+    event = AgreementEvent(event_id="E9", nda_id="N9", event_type="Amendment", on_file=True)
+    assert event.review_status == "Unreviewed"
     with pytest.raises(ValidationError, match="on_file"):
         AgreementEvent(event_id="E9", nda_id="N9", event_type="Amendment")
 
