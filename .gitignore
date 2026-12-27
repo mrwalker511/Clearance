@@ -8,3 +8,6 @@ dist/
 # Guard against committing a real NDA. Only made-up fixtures are allowed.
 *.pdf
 !tests/fixtures/**/*.pdf
+
+# Throwaway working files
+scratch/
