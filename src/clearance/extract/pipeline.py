@@ -94,7 +94,7 @@ def extract_nda(
         del from_model["counterparty"]
         problems.append(("counterparty", "The model's value was rejected: that is our own company"))
 
-    companies = _companies_named(pages, counterparties, aliases)
+    companies = companies_named(pages, counterparties, aliases)
     company = _match_company(from_model.get("counterparty"), companies, counterparties, aliases)
     their_names = [company.legal_name]
     their_names += [a.alias for a in aliases if a.counterparty_id == company.id]
@@ -229,7 +229,7 @@ def _checked_answers(
     return kept, rejected
 
 
-def _companies_named(
+def companies_named(
     pages: dict[int, str], counterparties: list[Counterparty], aliases: list[Alias]
 ) -> list[Found]:
     """Each known company the document names, once."""

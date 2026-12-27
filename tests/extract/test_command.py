@@ -35,7 +35,6 @@ By: /s/ Jordan Sample
 
 Globex Inc.
 By: /s/ Robin Specimen"""
-NOTICE = "NOTICE OF TERMINATION\n\nGlobex Inc. is ending its Nondisclosure Agreement."
 
 
 @pytest.fixture
@@ -106,12 +105,12 @@ def test_a_second_run_keeps_ids_and_an_attorneys_fixes(folders):
     assert len({task["id"] for task in after}) == len(after) > len(tasks)
 
 
-def test_a_termination_notice_is_never_skipped_quietly(folders, capsys):
-    add_text(folders, "a.pdf", {1: NOTICE})
+def test_an_amendment_is_never_skipped_quietly(folders, capsys):
+    add_text(folders, "a.pdf", {1: "FIRST AMENDMENT\n\nto the Globex Inc. Nondisclosure Agreement"})
     add_text(folders, "b.pdf", {1: NDA_TEXT})
     assert run(folders) == 1
     [row] = rows(folders, "not_loaded.csv")
-    assert (row["doc_type"], Path(row["source_path"]).name) == ("Termination", "a.pdf")
+    assert (row["doc_type"], Path(row["source_path"]).name) == ("Amendment", "a.pdf")
     assert "WARNING: 1 amendments, renewals or notices" in capsys.readouterr().err
     assert list(records(folders)) == ["N0001-globex.md"]  # a refused file uses no number
 
@@ -142,7 +141,7 @@ def test_any_file_name_can_be_printed(folders):
     env = os.environ | {"PYTHONIOENCODING": "cp1252", "PYTHONUTF8": "0"}
     result = subprocess.run(command_line, env=env, capture_output=True, encoding="cp1252")
     assert result.returncode == 0, result.stderr
-    assert "1 written" in result.stdout
+    assert "1 NDAs written" in result.stdout
 
 
 def test_a_broken_record_stops_the_run(folders, capsys):
