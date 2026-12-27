@@ -72,14 +72,18 @@ def extract_nda(
     ask: AskModel | None = ask_model,
 ) -> Extraction:
     """Read one NDA. Pass ask=None to use patterns only, which sends every record to review."""
+    unread = ", ".join(str(n) for n in pages if n in poor_ocr_pages and not pages[n].strip())
+    unread = f"OCR could not read any words on page {unread}" if unread else ""
     doc_type, unsigned = classify(pages)
     if doc_type is not DocType.NDA:
-        raise ValueError(f"{nda_id} is not an NDA: {doc_type}")
+        raise ValueError(f"{nda_id} is not an NDA: {doc_type}" + (f". {unread}" if unread else ""))
 
     def unsure(page: int, quote: str) -> str | None:
         return weak_words_in(quote, pages.get(page, ""), (weak_words or {}).get(page, {}))
 
     problems: list[tuple[str | None, str]] = []  # field name and reason, for the review queue
+    if unread:
+        problems.append((None, f"{unread}, so a clause may be missing"))
     if unsigned:
         problems.append((None, "No signature found in the text"))
 
@@ -119,6 +123,10 @@ def extract_nda(
         # The signed status rests on every signature, not only the one it quotes.
         proof = [chosen, *signatures] if name == "signed_status" else [chosen]
         doubts = dict.fromkeys(filter(None, (unsure(p.page, p.quote) for p in proof)))
+        # An unread page could change how the agreement ends. The rules engine always checks the
+        # score of nda_type, so a low one stops it from trusting the record.
+        if unread and name == "nda_type":
+            doubts[unread] = None
         points, reasons = score(
             name,
             chosen.value,
@@ -145,6 +153,7 @@ def extract_nda(
     # Record "no survival clause" only if the model looked, found none, and no wording hints at one.
     if (
         ask
+        and not unread
         and "survival_basis" not in values
         and not any(name in ("survival_basis", "survival_months") for name, _ in problems)
         and not any("surviv" in text.lower() for text in pages.values())
