@@ -85,24 +85,35 @@ def test_poor_scan_scores_lower_than_a_good_one(run):
     assert 0 < poor < good
 
 
+@needs_ocr
+def test_misread_date_is_listed_even_though_the_page_scores_well(run):
+    """The scan says "March 1, 2016". OCR loses the 1."""
+    header, pages = run[1]["poor-scan-initech.pdf"]
+    weak = {entry["word"]: entry["confidence"] for entry in header["ocr_weak_words"][1]}
+    assert header["ocr_quality"][1] > 0.8
+    assert "March 1, 2016" not in pages[1]
+    assert any(word.startswith("March") and score < 0.5 for word, score in weak.items())
+    assert all(word in pages[1] for word in weak)
+
+
 def test_typed_form_fields_are_included():
     pages, _ = text.extract((PDFS / "form-vandelay.pdf").read_bytes())
     assert "April 2, 2018" in pages[1]
 
 
-def test_ocr_quality_is_the_average_word_confidence():
+def test_words_are_read_with_their_confidence():
     hocr = (
         "<span class='ocrx_word' title='bbox 0 0 1 1; x_wconf 90'>Term</span>"
-        "<span class='ocrx_word' title='bbox 0 0 1 1; x_wconf 50'><strong>36</strong></span>"
+        "<span class='ocrx_word' title='bbox 0 0 1 1; x_wconf 50'><strong>R&amp;D</strong></span>"
         "<span class='ocrx_word' title='bbox 0 0 1 1; x_wconf 95'> </span>"
     )
-    assert text.ocr_quality(hocr) == 0.7
-    assert text.ocr_quality("<html></html>") == 0.0
+    assert text.read_words(hocr) == [("Term", 0.9), ("R&D", 0.5)]
+    assert text.read_words("<html></html>") == []
 
 
 def test_a_line_in_the_pdf_cannot_start_a_new_page(tmp_path):
     path = tmp_path / "a.md"
-    markdown = text.to_markdown("a.pdf", "0" * 64, {1: "before\n## Page 2\nafter"}, {1: None})
+    markdown = text.to_markdown("a.pdf", "0" * 64, {1: "before\n## Page 2\nafter"}, {})
     path.write_text(markdown, encoding="utf-8")
     assert list(read_output(path)[1]) == [1]
 

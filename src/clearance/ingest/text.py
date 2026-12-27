@@ -9,12 +9,14 @@ interrupted run can be started again. To redo a file, delete its .md file first.
 import argparse
 import csv
 import hashlib
+import html
 import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 
 import pypdfium2 as pdfium
@@ -22,22 +24,28 @@ import yaml
 
 from .pdf import read_pages
 
+WEAK_WORD = 0.8  # words Tesseract is less sure of than this are listed in the file
 
-def extract(data: bytes) -> tuple[dict[int, str], dict[int, float | None]]:
-    """Return the text and the OCR quality by page number. Quality is None if OCR wasn't used."""
+
+@dataclass
+class OcrPage:
+    text: str
+    quality: float
+    weak_words: list[dict]  # for example {"word": "March’,", "confidence": 0.0}
+
+
+def extract(data: bytes) -> tuple[dict[int, str], dict[int, OcrPage]]:
+    """Return every page's text, and the OCR details of the scanned pages, by page number."""
     pages = dict(enumerate(read_pages(data), start=1))
     text = {number: page.text for number, page in pages.items()}
-    quality: dict[int, float | None] = dict.fromkeys(pages)
     scanned = [number for number, page in pages.items() if page.is_scan]
-    if scanned:
-        for number, (page_text, page_quality) in ocr(data, scanned).items():
-            text[number] = page_text
-            quality[number] = page_quality
-    return text, quality
+    ocr_pages = ocr(data, scanned) if scanned else {}
+    text |= {number: page.text for number, page in ocr_pages.items()}
+    return text, ocr_pages
 
 
-def ocr(data: bytes, page_numbers: list[int]) -> dict[int, tuple[str, float]]:
-    """Run OCRmyPDF on these pages of a temporary copy. Return each page's text and quality."""
+def ocr(data: bytes, page_numbers: list[int]) -> dict[int, OcrPage]:
+    """Run OCRmyPDF on these pages of a temporary copy."""
     with tempfile.TemporaryDirectory() as folder:
         source = Path(folder, "source.pdf")
         source.write_bytes(data)
@@ -58,31 +66,42 @@ def ocr(data: bytes, page_numbers: list[int]) -> dict[int, tuple[str, float]]:
         return {number: _read_ocr_page(work, number) for number in page_numbers}
 
 
-def _read_ocr_page(work: Path, number: int) -> tuple[str, float]:
+def _read_ocr_page(work: Path, number: int) -> OcrPage:
     found = list(work.glob(f"*/{number:06d}_ocr_hocr.hocr"))
     if len(found) != 1:
         raise RuntimeError(f"OCRmyPDF left no result for page {number}")
-    quality = ocr_quality(found[0].read_text(encoding="utf-8"))
-    text = found[0].with_suffix(".txt").read_text(encoding="utf-8").strip() if quality else ""
-    return text, quality
+    words = read_words(found[0].read_text(encoding="utf-8"))
+    if not words:
+        return OcrPage(text="", quality=0.0, weak_words=[])
+    return OcrPage(
+        text=found[0].with_suffix(".txt").read_text(encoding="utf-8").strip(),
+        # An average can hide one misread date, so the weak words are listed too.
+        quality=round(sum(confidence for _, confidence in words) / len(words), 2),
+        weak_words=[{"word": w, "confidence": c} for w, c in words if c < WEAK_WORD],
+    )
 
 
-def ocr_quality(hocr: str) -> float:
-    """Tesseract's average confidence in the page's words, 0 to 1. No words scores 0."""
-    words = re.findall(r"x_wconf (\d+)[^>]*>(.*?)</span>", hocr, re.DOTALL)
-    scores = [int(score) for score, word in words if re.sub(r"<[^>]*>", "", word).strip()]
-    return round(sum(scores) / len(scores) / 100, 2) if scores else 0.0
+def read_words(hocr: str) -> list[tuple[str, float]]:
+    """Each word on the page, in order, with Tesseract's confidence in it from 0 to 1."""
+    found = re.findall(r"x_wconf (\d+)[^>]*>(.*?)</span>", hocr, re.DOTALL)
+    words = [
+        (html.unescape(re.sub(r"<[^>]*>", "", word)).strip(), int(confidence) / 100)
+        for confidence, word in found
+    ]
+    return [(word, confidence) for word, confidence in words if word]
 
 
 def to_markdown(
-    source: str, sha256: str, text: dict[int, str], quality: dict[int, float | None]
+    source: str, sha256: str, text: dict[int, str], ocr_pages: dict[int, OcrPage]
 ) -> str:
     front_matter = {
         "source_path": source,
         "sha256": sha256,
         "page_count": len(text),
-        "ocr_used": any(score is not None for score in quality.values()),
-        "ocr_quality": quality,
+        "ocr_used": bool(ocr_pages),
+        # Pages that didn't need OCR have no score.
+        "ocr_quality": {n: ocr_pages[n].quality if n in ocr_pages else None for n in text},
+        "ocr_weak_words": {n: page.weak_words for n, page in ocr_pages.items() if page.weak_words},
     }
     header = yaml.safe_dump(front_matter, sort_keys=False, allow_unicode=True)
     parts = []
