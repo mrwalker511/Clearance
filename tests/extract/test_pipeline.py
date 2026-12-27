@@ -131,6 +131,16 @@ def test_engagement_end_date_keeps_its_quote_and_is_not_confirmed(extract):
     assert engagement.end_date_confirmed is False
 
 
+def test_an_engagement_with_no_name_is_queued(extract):
+    text = NDA_TEXT.replace(
+        "remains in effect for a period of twenty-four (24) months",
+        "continues until completion of the services. The services end on June 30, 2022",
+    )
+    nda, _, tasks = extract({1: text})
+    assert nda.engagements == ()
+    assert ("engagement_name", "Not found") in [(t.field_name, t.reason) for t in tasks]
+
+
 def test_an_alias_finds_its_company(extract):
     nda = extract({1: NDA_TEXT.replace("Globex Inc.", "Globex Systems")}).nda
     assert (nda.counterparty_id, nda.counterparty) == ("C3", "Globex Systems")

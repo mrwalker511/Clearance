@@ -41,7 +41,7 @@ ALWAYS_NEEDED = ("effective_date", "nda_type", "survival_basis")
 NEEDED_FOR_TYPE = {
     NdaType.FIXED: ("term_months",),
     NdaType.AUTO_RENEW: ("term_months", "renewal_term_months"),
-    NdaType.ENGAGEMENT: ("engagement_end_date",),
+    NdaType.ENGAGEMENT: ("engagement_name", "engagement_end_date"),
 }
 ENGAGEMENT_TYPES = {
     "engagement_name": str | None,
