@@ -356,6 +356,17 @@ def test_a3_stated_date_needs_no_notice_period():
     assert (result.sharing_status, result.computed_end_date) == ("Terminated", date(2026, 12, 1))
 
 
+def test_a3_stated_date_wins_over_received_plus_period():
+    event = make_event(
+        "Termination",
+        notice_received_date=date(2026, 10, 1),
+        effective_date=date(2026, 12, 1),
+    )
+    result = evaluate(make_nda(termination_notice_days=30), [event], TODAY)
+    assert result.computed_end_date == date(2026, 12, 1)
+    assert "notice received 2026-10-01, stated termination date 2026-12-01" in result.status_reason
+
+
 def test_a3_business_days():
     event = make_event("Termination", notice_received_date=date(2026, 12, 4))  # a Friday
     nda = make_nda(termination_notice_days=10, day_basis="business")
