@@ -28,7 +28,7 @@ from clearance.models.files import NOTHING_TO_QUOTE
 from .classify import DocType, classify
 from .llm import FIELDS, ask_model
 from .patterns import Found, find_fields, find_name, find_signatures
-from .quotes import check_quote
+from .quotes import check_quote, weak_words_in
 from .score import band, same, score
 
 # A weak value here can change a status, so the whole record goes to review.
@@ -68,6 +68,7 @@ def extract_nda(
     counterparties: list[Counterparty],
     aliases: list[Alias],
     poor_ocr_pages: frozenset[int] = frozenset(),
+    weak_words: dict[int, dict[str, float]] | None = None,
     ask: AskModel | None = ask_model,
 ) -> Extraction:
     """Read one NDA. Pass ask=None to use patterns only, which sends every record to review."""
@@ -75,11 +76,14 @@ def extract_nda(
     if doc_type is not DocType.NDA:
         raise ValueError(f"{nda_id} is not an NDA: {doc_type}")
 
+    def unsure(page: int, quote: str) -> str | None:
+        return weak_words_in(quote, pages.get(page, ""), (weak_words or {}).get(page, {}))
+
     problems: list[tuple[str | None, str]] = []  # field name and reason, for the review queue
     if unsigned:
         problems.append((None, "No signature found in the text"))
 
-    from_model, rejected = _checked_answers(ask(pages, our_names) if ask else {}, pages)
+    from_model, rejected = _checked_answers(ask(pages, our_names) if ask else {}, pages, unsure)
     problems += rejected
     them = from_model.get("counterparty")
     if them and any(same(them.value, ours) for ours in our_names):
@@ -112,12 +116,16 @@ def extract_nda(
         chosen = rules[0] if rules else model
         if model and (name == "counterparty" or any(same(model.value, r.value) for r in rules)):
             chosen = next((r for r in rules if same(r.value, model.value)), model)
+        # The signed status rests on every signature, not only the one it quotes.
+        proof = [chosen, *signatures] if name == "signed_status" else [chosen]
+        doubts = dict.fromkeys(filter(None, (unsure(p.page, p.quote) for p in proof)))
         points, reasons = score(
             name,
             chosen.value,
             [r.value for r in rules],
             [model.value] if model else [],
             chosen.page in poor_ocr_pages,
+            "; ".join(doubts) or None,
         )
         fields.append(
             ExtractedField(
@@ -181,7 +189,9 @@ def extract_nda(
 
 
 def _checked_answers(
-    answers: dict[str, dict], pages: dict[int, str]
+    answers: dict[str, dict],
+    pages: dict[int, str],
+    unsure: Callable[[int, str], str | None],
 ) -> tuple[dict[str, Found], list[tuple[str, str]]]:
     """Keep the model's answers that have the right type and a quote that proves them."""
     kept, rejected = {}, []
@@ -202,6 +212,8 @@ def _checked_answers(
             continue  # "the document does not say"
         problem = check_quote(name, value, answer.get("page"), answer.get("quote") or "", pages)
         if problem:
+            doubt = unsure(answer.get("page"), answer.get("quote") or "")
+            problem += f"; {doubt}" if doubt else ""
             rejected.append((name, f"The model's value {raw!r} was rejected: {problem}"))
             continue
         kept[name] = Found(name, value, answer["page"], " ".join(answer["quote"].split()))

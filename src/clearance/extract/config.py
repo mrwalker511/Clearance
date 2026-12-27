@@ -17,10 +17,16 @@ BOTH_AGREE = 0.95  # regex and the model gave the same value
 RULE_ALONE = 0.75
 LLM_ALONE = 0.7
 CONFLICT = 0.3  # two different values were found
+# The most a value can score if OCR was unsure of a word in its quote. Keep it below HIGH: the
+# rules engine trusts any score from HIGH up.
+WEAK_WORD_LIMIT = 0.5
 
 # Taken off the score.
 IMPLAUSIBLE_PENALTY = 0.4
 POOR_OCR_PENALTY = 0.2
+
+# A page whose OCR score is below this counts as scanned badly.
+POOR_OCR_QUALITY = 0.9
 
 # What counts as implausible.
 EARLIEST_YEAR = 2009

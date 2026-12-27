@@ -1,5 +1,6 @@
 """Reject any value that its quote does not prove."""
 
+import re
 from datetime import date
 
 from clearance.models import normalize_name
@@ -30,6 +31,24 @@ def check_quote(
     if not _supports(field, value, squash(quote)):
         return f"the quote does not contain the value {value}"
     return None
+
+
+def weak_words_in(quote: str, page: str, weak_words: dict[str, float]) -> str | None:
+    """Name the words in this quote that OCR was unsure of, or return None if there are none.
+
+    A quote can start or stop partway through a word, so compare the page's whole words.
+    """
+    text, quote = squash(page), squash(quote)
+    found = {}
+    for match in re.finditer(re.escape(quote), text) if quote else ():
+        start = text.rfind(" ", 0, match.start()) + 1
+        end = text.find(" ", match.end())
+        for word in text[start : end if end != -1 else None].split():
+            if word in weak_words:
+                found[word] = weak_words[word]
+    if not found:
+        return None
+    return "OCR was unsure of " + ", ".join(f'"{w}" ({score:.2f})' for w, score in found.items())
 
 
 def _supports(field: str, value: object, quote: str) -> bool:
