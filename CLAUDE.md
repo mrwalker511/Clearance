@@ -219,9 +219,11 @@ Made by the user after the plan was written. They win over the plan.
 3. **Handwriting:** a named attorney can confirm a value the page text can't match, using
    `handwriting_confirmed_by`. It still needs a page and a quote. Extraction never sets this.
 4. **Engagement end dates taken from an NDA** need a page and quote in `end_date_evidence`.
-5. **Engagement NDAs usually state how they start and end,** so extract those terms first.
-   **Assumption, not confirmed:** if the end is still unknown, the outer limit has not passed and
-   there is a termination notice, the answer is Needs Review, naming the notice.
+5. **The NDA's own termination provisions decide.** NDAs normally spell them out, so extract them.
+   Once a termination has taken effect, an engagement NDA is Terminated (A3) even if its engagement
+   end date is unknown. If its outer limit passed first, it is Expired (A12). Until the termination
+   takes effect, A11 and A13 still apply (Needs Review), and the reason names the termination date.
+   If the notice period is needed but missing, the answer is Needs Review (A1), never 0 days.
 6. **An NDA is still valid on its termination date.** It is Active that day (A4) and Terminated
    from the next day (A3).
 
