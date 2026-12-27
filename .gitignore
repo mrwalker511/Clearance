@@ -9,5 +9,8 @@ dist/
 *.pdf
 !tests/fixtures/**/*.pdf
 
+# The inventory lists real file names, which contain company names.
+inventory.csv
+
 # Throwaway working files
 scratch/
