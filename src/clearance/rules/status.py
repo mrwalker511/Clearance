@@ -14,6 +14,7 @@ from datetime import date, timedelta
 from clearance.models import (
     NDA,
     AgreementEvent,
+    Direction,
     EventType,
     NdaType,
     ProtectionStatus,
@@ -29,6 +30,8 @@ from .dates import add_months, earliest_protected_disclosure, notice_end, term_e
 
 # A field below this needs a person to check it. Set it from the hand-labelled test set.
 HIGH_CONFIDENCE = 0.90
+
+ONE_WAY = "One-way NDA: it protects what they share with us, not what we share with them"
 
 CHANGES = (EventType.AMENDMENT, EventType.RENEWAL)
 
@@ -115,6 +118,8 @@ def _amend(nda: NDA, event: AgreementEvent) -> NDA:
         data[source].pop(name, None)
         if "new_value" in getattr(event, source):
             data[source][name] = event.model_dump()[source]["new_value"]
+    if event.review_status is ReviewStatus.VERIFIED:
+        data["confidence"][name] = 1.0  # a person checked it, whatever its score was
     if name == "affiliate_coverage":
         data["affiliate_confirmed_by"] = None  # the attorney confirmed the old wording
     return NDA.model_validate(data)
@@ -192,8 +197,8 @@ def _check_events(nda: NDA, events: tuple[AgreementEvent, ...]) -> tuple[str, st
             names = ["signed_status", "effective_date"]
         else:
             names = ["signed_status", "notice_received_date"]
-        # An event has no review status, and a check of the NDA does not cover a later event.
-        if weak := _weak_fields(event, names, checked=False):
+        # A check of the NDA does not cover its events. Each has its own review status.
+        if weak := _weak_fields(event, names, event.review_status is ReviewStatus.VERIFIED):
             return "A1", f"{_name(event)}: {'; '.join(weak)}"
         if event.event_type not in CHANGES:
             continue
@@ -259,6 +264,9 @@ def _decide_sharing(
         dates[f"{event.event_id}_effective_date"] = event.effective_date
     sharing = replace(sharing, dates=dates | sharing.dates)
     sharing = _apply_termination(nda, events, as_of, sharing)
+    if sharing.status is SharingStatus.ACTIVE and terms.direction is Direction.THEY_DISCLOSE:
+        warning = f"{sharing.warning}. {ONE_WAY}" if sharing.warning else ONE_WAY
+        sharing = replace(sharing, warning=warning)
     if changes:
         notes = "; ".join(
             f"{_name(e)} effective {e.effective_date} set {e.changed_field} to {e.new_value}"

@@ -54,6 +54,11 @@ def test_a15_covered_via_parent():
     assert search("Acme").lead.via_parent is False
 
 
+def test_a15_keeps_the_one_way_warning():
+    lead = search("Acme Robotics", ndas=[acme(direction="One-way (they disclose)")]).lead
+    assert lead.warning.startswith("One-way NDA")
+
+
 def test_a15_takes_the_parents_status_even_when_it_is_not_active():
     expired = acme(nda_type="Fixed", term_months=12, confidence={})
     lead = search("Acme Robotics", ndas=[expired]).lead

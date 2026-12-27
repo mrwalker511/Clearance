@@ -8,11 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from clearance.models import NDA, AgreementEvent, load_event, load_nda
+from clearance.models import NDA, AgreementEvent, ReviewStatus, load_event, load_nda
 from clearance.rules import evaluate
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 TODAY = date(2026, 12, 22)
+ONE_WAY = "One-way NDA: it protects what they share with us, not what we share with them"
 
 FIXED = {"nda_type": "Fixed", "effective_date": date(2023, 1, 1), "term_months": 24}  # 2024-12-31
 AUTO = {
@@ -241,6 +242,26 @@ def test_a1_unsure_event_is_not_covered_by_a_check_of_the_nda():
     assert "Amendment E1: effective_date has no confidence score" in result.status_reason
 
 
+@pytest.mark.parametrize("nda_status", ["Verified", "Unreviewed"])
+def test_a_checked_amendment_counts_despite_its_low_score(nda_status):
+    scores = dict.fromkeys(("signed_status", "effective_date", "new_value"), 0.5)
+    event = amend("term_months", 60, date(2024, 1, 1), confidence=scores)
+    checked = event.model_copy(update={"review_status": ReviewStatus.VERIFIED})
+    nda = make_nda(**FIXED, review_status=nda_status, confidence=GOOD | {"term_months": 0.95})
+    assert outcome(evaluate(nda, [event], TODAY)) == REVIEW_A1
+    result = evaluate(nda, [checked], TODAY)
+    assert (result.rule_fired, result.computed_end_date) == ("A6 / B1", date(2027, 12, 31))
+
+
+def test_a_checked_notice_counts_but_still_needs_its_received_date():
+    checked = {"review_status": "Verified", "confidence": {}}
+    nda = make_nda(termination_notice_days=30)
+    notice = make_event("Termination", notice_received_date=date(2026, 10, 1), **checked)
+    assert evaluate(nda, [notice], TODAY).rule_fired == "A3 / B2"
+    undated = make_event("Termination", notice_sent_date=date(2026, 10, 1), **checked)
+    assert outcome(evaluate(nda, [undated], TODAY)) == REVIEW_A1
+
+
 def test_a1_two_changes_on_one_day_disagree():
     events = [
         amend("term_months", 36, date(2024, 1, 1), "E1"),
@@ -451,6 +472,24 @@ def test_renewal_chain_is_applied_oldest_first():
         for day in (date(2024, 11, 30), date(2024, 12, 1), date(2025, 6, 1), TODAY)
     ]
     assert ends == [date(2024, 12, 31), date(2025, 12, 31), date(2026, 12, 31), date(2027, 12, 31)]
+
+
+def test_active_one_way_nda_that_does_not_protect_us_warns():
+    theirs = make_nda(direction="One-way (they disclose)")
+    result = evaluate(theirs, [], TODAY)
+    assert outcome(result) == ("Active", "Protected", "A5 / B1")
+    assert result.warning == ONE_WAY
+    for direction in ("Mutual", "One-way (we disclose)"):
+        assert evaluate(make_nda(direction=direction), [], TODAY).warning is None
+
+    event = make_event("Termination", effective_date=date(2027, 1, 31))
+    assert evaluate(theirs, [event], TODAY).warning == f"Terminating on 2027-01-31. {ONE_WAY}"
+    assert evaluate(theirs, [event], date(2027, 2, 1)).warning is None
+
+
+def test_one_way_warning_follows_an_amended_direction():
+    event = amend("direction", "One-way (they disclose)", date(2024, 1, 1))
+    assert evaluate(make_nda(direction="Mutual"), [event], TODAY).warning == ONE_WAY
 
 
 # ---------- A8 and A9: automatic renewal ----------
