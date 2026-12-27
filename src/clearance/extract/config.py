@@ -17,8 +17,8 @@ BOTH_AGREE = 0.95  # regex and the model gave the same value
 RULE_ALONE = 0.75
 LLM_ALONE = 0.7
 CONFLICT = 0.3  # two different values were found
-# The most a value can score if OCR was unsure of a word in its quote. Keep it below HIGH: the
-# rules engine trusts any score from HIGH up.
+# The most a value can score if OCR was unsure of a word in its quote. Also the most nda_type can
+# score if a page has no readable words. Keep it below HIGH: the rules engine trusts HIGH and up.
 WEAK_WORD_LIMIT = 0.5
 
 # Taken off the score.

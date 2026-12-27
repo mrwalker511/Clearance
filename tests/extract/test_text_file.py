@@ -10,8 +10,8 @@ from clearance.extract import config, extract_nda, read_text_file
 from clearance.extract.quotes import weak_words_in
 from clearance.extract.score import band
 from clearance.ingest import text as ingest
-from clearance.models import Counterparty, ReviewStatus
-from clearance.rules.status import HIGH_CONFIDENCE
+from clearance.models import Counterparty, ReviewStatus, SharingStatus
+from clearance.rules.status import HIGH_CONFIDENCE, evaluate
 
 PDFS = Path(__file__).parents[1] / "fixtures" / "pdfs"
 SIGNED = """NONDISCLOSURE AGREEMENT
@@ -112,6 +112,42 @@ def test_a_weak_word_in_either_signature_puts_the_signed_status_in_doubt(extract
 def test_the_weak_word_limit_is_below_high():
     assert band(config.WEAK_WORD_LIMIT) != "High"
     assert config.WEAK_WORD_LIMIT < HIGH_CONFIDENCE
+
+
+TERM = "\n\nTerm. This Agreement remains in effect for a period of twenty-four (24) months."
+FULL_ANSWERS = DATE_ANSWER | {
+    "nda_type": ("Fixed", 1, "for a period of twenty-four (24) months"),
+    "term_months": (24, 1, "for a period of twenty-four (24) months"),
+    "signed_status": ("Fully", 1, "/s/ Robin Specimen"),
+}
+
+
+def test_an_unreadable_page_stops_the_rules_engine_from_saying_active(extract):
+    """Page 1 reads perfectly. Page 2 could hold a clause that changes the answer."""
+    pages = {1: SIGNED + TERM, 2: ""}
+    during_term = date(2017, 1, 1)
+
+    blank = extract(pages, FULL_ANSWERS).nda  # a blank page that needed no OCR
+    assert evaluate(blank, [], during_term).sharing_status is SharingStatus.ACTIVE
+
+    nda, _, tasks = extract(pages, FULL_ANSWERS, poor_ocr_pages=frozenset({2}))
+    result = evaluate(nda, [], during_term)
+    assert (result.sharing_status, result.rule_fired[:2]) == (SharingStatus.NEEDS_REVIEW, "A1")
+    assert nda.review_status is ReviewStatus.NEEDS_REVIEW
+    assert nda.survival_basis is None  # not "the NDA has no survival clause"
+    assert any(t.field_name is None and "any words on page 2" in t.reason for t in tasks)
+
+
+def test_a_poor_page_with_words_is_not_called_unreadable(extract):
+    pages = {1: SIGNED + TERM, 2: "Schedule A"}
+    nda, _, tasks = extract(pages, FULL_ANSWERS, poor_ocr_pages=frozenset({2}))
+    assert nda.confidence["nda_type"] == config.BOTH_AGREE
+    assert not any("could not read" in t.reason for t in tasks)
+
+
+def test_an_unreadable_first_page_is_named_in_the_error(extract):
+    with pytest.raises(ValueError, match="could not read any words on page 1"):
+        extract({1: "", 2: "Term."}, {}, poor_ocr_pages=frozenset({1}))
 
 
 @pytest.fixture(scope="module")

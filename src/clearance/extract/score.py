@@ -21,7 +21,7 @@ def score(
     rule_values: list,
     llm_values: list,
     poor_ocr: bool,
-    unsure: str | None = None,  # from weak_words_in()
+    unsure: str | None = None,  # why the text behind this value is in doubt
 ) -> tuple[float, list[str]]:
     """Score a value whose quote was already found. Also return the reasons it is not High."""
     reasons = []
