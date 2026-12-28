@@ -79,6 +79,10 @@ anything under `Desktop/NDAs`, on Windows or Mac. **It does not stop a script or
 the files itself.** So run the steps on real NDAs yourself, never from a Claude session, and never
 paste their output into one.
 
+GitHub Copilot does not read that rule, and it sends what it reads to an online service. Never open
+`Desktop/NDAs`, or a file from it, in an editor where Copilot is on. Copilot can be told to ignore
+files only on its Business and Enterprise plans, and GitHub says that is not a security boundary.
+
 On Windows, check whether OneDrive backs up your Desktop. If it does, everything in `Desktop/NDAs`
 is copied to Microsoft's cloud. Turn that off for the Desktop first, unless Legal allows it.
 
