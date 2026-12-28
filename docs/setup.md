@@ -67,6 +67,21 @@ uv run python -m clearance.sync REGISTRY OUTPUT
 - For the local model, see `llama-setup.md`. Without a model, add `--no-model` to the extract
   command, and every record goes to review.
 
+## Where to keep real NDAs
+
+Keep the PDFs and every output folder inside `Desktop/NDAs`, for example:
+
+- `Desktop/NDAs/pdfs`: the PDFs
+- `Desktop/NDAs/work`: `inventory.csv`, the text folder, the registry and the sync output
+
+The outputs hold NDA text too. `.claude/settings.json` stops Claude's file tools from opening
+anything under `Desktop/NDAs`, on Windows or Mac. **It does not stop a script or command that opens
+the files itself.** So run the steps on real NDAs yourself, never from a Claude session, and never
+paste their output into one.
+
+On Windows, check whether OneDrive backs up your Desktop. If it does, everything in `Desktop/NDAs`
+is copied to Microsoft's cloud. Turn that off for the Desktop first, unless Legal allows it.
+
 ## Termination and non-renewal letters
 
 The extract command links a letter to an NDA only if the company has exactly one NDA. It writes the
