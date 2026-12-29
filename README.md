@@ -18,7 +18,8 @@ rule, the dates and the reason.
 | 2. Read | `clearance.ingest.text` | Pulls out the text, using OCR (reading words from an image) on scans |
 | 3. Extract | `clearance.extract` | Writes one Markdown file per NDA, with a page and exact quote for each value |
 | 4. Review | A person, in a text editor | Checks unsure values against the PDF |
-| 5. Export | `clearance.sync` | Works out each status and writes CSV files to import into SharePoint by hand |
+| 5. Ask | `clearance.ask` | Answers for one company, with the reason |
+| 6. Export | `clearance.sync` | Works out each status and writes CSV files to import into SharePoint by hand |
 
 ## Try it with made-up data
 
@@ -27,11 +28,11 @@ Run this in the repo folder:
 
 ```
 uv sync
-uv run python -m clearance.sync tests/fixtures demo-output --as-of 2024-06-30 --dry-run
+uv run python -m clearance.ask tests/fixtures "Acme Robotics" --as-of 2024-06-30
 ```
 
-This prints the status of five made-up NDAs and writes nothing. For example, N1 (Acme) is Active
-because it is "Evergreen since 2014-05-01, no termination on file".
+The answer is Active: Acme Robotics is a made-up subsidiary covered by its parent's NDA. Try "Globex"
+or "Hooli Labs" next.
 
 ## Use it on real NDAs
 
@@ -109,7 +110,11 @@ The `registry` folder now also holds:
   [this example](tests/fixtures/events/E1-globex-amendment.md), and add the event's id to the
   `events` list in the NDA's file.
 
-**5. Export**
+**5. Ask about a company**
+
+See [below](#ask-about-one-company).
+
+**6. Export**
 
 ```
 uv run python -m clearance.sync ~/Desktop/NDAs/work/registry ~/Desktop/NDAs/work/output --dry-run
@@ -127,47 +132,26 @@ A status is only true for its `status_as_of` date, so export again regularly.
 
 ### Add new PDFs later
 
-Put them in `pdfs` and run steps 1 to 5 again. Finished files are skipped, and your edits are kept.
+Put them in `pdfs` and run steps 1 to 4 again, then export. Finished files are skipped, and your edits are kept.
 
 ## Ask about one company
 
-`ndas.csv` gives the status of each NDA on its own. It does not tell you whether a parent's NDA
-covers a subsidiary, or combine several NDAs with one company. The rules engine does both, but has no
-command yet. Until it does, save this as `ask.py` in `Desktop/NDAs/work`:
-
-```python
-import sys
-from datetime import date
-from pathlib import Path
-
-from clearance.rules import lookup
-from clearance.sync.index import load_registry
-
-folder, name = sys.argv[1:3]
-day = date.fromisoformat(sys.argv[3]) if len(sys.argv) > 3 else date.today()
-r = load_registry(Path(folder))
-answer = lookup(name, day, r.counterparties, r.aliases, r.ndas, r.events)
-if answer.note:
-    print(answer.note)
-for result in (answer.lead, *answer.others):
-    print(f"\n{result.nda_id or 'No single NDA'} on {result.as_of}, rule {result.rule_fired}")
-    print(f"  Sharing: {result.sharing_status}. {result.status_reason}")
-    print(f"  Protection: {result.protection_status}. {result.protection_reason}")
-    if result.warning:
-        print(f"  WARNING: {result.warning}")
-    print("  Dates used:", {k: str(v) for k, v in result.dates_used.items()})
-```
-
-Run it in the repo folder with the registry, a name and, if you like, a date:
+This needs only the `registry` folder, so you can use it as soon as step 4 is done:
 
 ```
-uv run python ~/Desktop/NDAs/work/ask.py ~/Desktop/NDAs/work/registry "Acme Robotics" 2026-12-31
+uv run python -m clearance.ask ~/Desktop/NDAs/work/registry "Acme Robotics"
 ```
 
-To try it on the made-up data, use `tests/fixtures` as the registry. The first result is the answer,
-and any others are listed below it. The name must match a legal name or alias, though capitals,
-punctuation and endings like "Inc." don't matter. If the answer is Unknown, check the spelling before
-you decide there is no NDA.
+Add `--as-of 2026-12-31` for another day. To try it on the made-up data, use `tests/fixtures` as the
+registry.
+
+- The first result is the answer. Any other NDAs are listed below it.
+- Each result shows the status, reason, dates, purpose, direction and a link to the PDF.
+- The name must match a legal name or alias. Capitals, punctuation and endings like "Inc." don't
+  matter. If the answer is Unknown, check the spelling before you decide there is no NDA.
+
+Use this command, not `ndas.csv`, for a subsidiary or a company with several NDAs. The CSV gives the
+status of each NDA on its own.
 
 ## Read the answer
 
@@ -191,8 +175,8 @@ you decide there is no NDA.
 | Lapsed | No longer covered |
 | Needs Review | Can't be decided yet |
 
-`rule_fired` names the rules used, such as `A7 / B3`. Tables A and B in [CLAUDE.md](CLAUDE.md)
-explain each one.
+The rule, such as `A7 / B3`, says how the status was decided. The CSV calls it `rule_fired`. Tables A
+and B in [CLAUDE.md](CLAUDE.md) explain each one.
 
 ## Common problems
 
@@ -202,7 +186,7 @@ explain each one.
 | `llama-server is not running` | Start it, then run step 3 again. See [docs/llama-setup.md](docs/llama-setup.md) |
 | `can't tell which company this NDA is with` | Add the company or alias to `counterparties.yaml`, then run step 3 again |
 | `quote not found on page N` | Copy the quote exactly from that page's text in the same file |
-| `Nothing written. Fix these first` | Fix each file listed. One bad file stops the export, so a notice can't be missed |
+| `Fix these first` | Fix each file listed. One bad file stops the export and the ask command, so a notice can't be missed |
 
 ## Work on the code
 
